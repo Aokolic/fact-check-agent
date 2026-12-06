@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/qdrant_local/
+data/corpus.jsonl
+eval/results/
+*.log
+.vscode/
+.idea/
