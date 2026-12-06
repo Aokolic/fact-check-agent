@@ -139,7 +139,13 @@ class HybridRetriever:
     def qdrant_backend(self) -> str:
         return self._qdrant_backend
 
-    def index_documents(self, docs: list[NewsDocument], *, recreate_vector: bool = True) -> dict:
+    def index_documents(
+        self,
+        docs: list[NewsDocument],
+        *,
+        recreate_vector: bool = True,
+        build_vector: bool = True,
+    ) -> dict:
         t0 = time.perf_counter()
         self._docs = {d.doc_id: d for d in docs}
         self._doc_order = [d.doc_id for d in docs]
@@ -149,7 +155,7 @@ class HybridRetriever:
         self._bm25 = BM25Okapi(tokenized) if tokenized else None
 
         # 2. Build dense vector index in Qdrant
-        if docs:
+        if docs and build_vector:
             embedder = self._get_embedder()
             texts = [d.full_text for d in docs]
             vectors = embedder.encode(texts, normalize_embeddings=True, show_progress_bar=False)

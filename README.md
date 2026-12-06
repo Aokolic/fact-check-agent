@@ -3,10 +3,11 @@
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-StateGraph-1C3C3C)](https://langchain-ai.github.io/langgraph/)
+[![MCP](https://img.shields.io/badge/MCP-Server-6B46C1)](https://modelcontextprotocol.io/)
 [![Qdrant](https://img.shields.io/badge/VectorDB-Qdrant-DC244C)](https://qdrant.tech/)
 [![Redis](https://img.shields.io/badge/Cache-Redis%207-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 
-面向中文新闻与舆情场景的多源事实核查 Agent 后端系统。系统结合 **两阶段 Hybrid RAG（BM25 + Qdrant + RRF + BGE-Reranker）**、**LangGraph 多步 Tool Calling 编排**、**三维可信度与高权威冲突检测**、**Redis 检索缓存** 及 **SSE 流式引用溯源**，并提供完整可复现的检索、生成与延迟自动化评测套件。
+面向中文新闻与舆情场景的多源事实核查 Agent 后端系统。系统结合 **两阶段 Hybrid RAG（BM25 + Qdrant + RRF + BGE-Reranker）**、**LangGraph 多步 Tool Calling 编排**、**标准 MCP Server（stdio / Streamable HTTP）**、**三维可信度与高权威冲突检测**、**Redis 检索缓存** 及 **SSE 流式引用溯源**，并提供完整可复现的检索、生成与延迟自动化评测套件。
 
 ---
 
@@ -35,6 +36,7 @@ flowchart LR
 * **LangGraph 多步 Agent 与 Tool Calling**：基于 `StateGraph` 编排主张拆解、有界工具调用循环（`MAX_AGENT_STEPS` 防死循环）、多源证据去重编号（`[1]..[n]`）与立场交叉验证；通过统一 LLM 工厂支持 **DeepSeek** 与 **Google Gemini** 一键切换。
 * **三维可信度模型与分歧预警**：综合 **来源权威性（40%，含虚假历史 50% 惩罚）**、**时效衰减（20%，每日衰减 5 分）** 与 **多源交叉验证（40%）** 输出 0–100 量化评分；当 $\ge 2$ 个高权威来源出现立场冲突时自动触发分歧预警并封顶总分。
 * **实时 SSE 流式溯源与 Redis 缓存**：`POST /api/v1/fact-check/stream` 按阶段实时推送 `stage`、`claims`、`evidence`、`credibility`、`token`、`done` 事件并附带 TTFT 与引用合法性审计；异步 Redis 层对高频 Hybrid RAG 检索结果进行 SHA-256 归一化缓存。
+* **标准 MCP Server 工具暴露（`app/mcp_server.py`）**：基于官方 Python `mcp` SDK 封装 `search_news_evidence`、`score_evidence_credibility`、`verify_claim` 三个 MCP Tool 与 `corpus://stats` Resource，支持 `stdio`（直接接入 Claude Desktop / Cursor / Antigravity）与 `streamable-http` 双传输协议。
 * **可复现评测体系**：内置语料构建、4 路检索消融、LLM-as-a-Judge 生成幻觉与忠实度消融、Redis 冷/热延迟与 SSE TTFT 压测脚本。
 
 ---
@@ -107,7 +109,19 @@ uv run uvicorn app.main:app --reload --port 8000
 
 打开 `http://127.0.0.1:8000/` 即可体验流式核查工作台，Swagger 文档位于 `http://127.0.0.1:8000/docs`。
 
-### 4. 运行测试与复现评测
+### 4. 作为 MCP Server 接入外部 Agent（Claude Desktop / Cursor）
+
+```bash
+# stdio 模式（供本地 MCP Client 直接拉起）
+uv run python -m app.mcp_server
+
+# Streamable HTTP 模式
+uv run python -m app.mcp_server --transport streamable-http --port 8001
+```
+
+暴露工具：`search_news_evidence`（Hybrid RAG + Redis 缓存检索）、`score_evidence_credibility`（三维可信度与高权威冲突检测）、`verify_claim`（LangGraph 完整四节点核查），以及 `corpus://stats` 资源端点。
+
+### 5. 运行测试与复现评测
 
 ```bash
 # 单元测试
@@ -130,6 +144,7 @@ fact-check-agent/
 ├── pyproject.toml            # uv 依赖与 pytest 配置
 ├── app/
 │   ├── main.py               # FastAPI 路由与 SSE StreamingResponse
+│   ├── mcp_server.py         # 标准 MCP Server（stdio / Streamable HTTP）
 │   ├── core/                 # 配置、DeepSeek/Gemini 工厂、异步 Redis 缓存
 │   ├── ingest/               # 多源异步 RSS 采集与 jieba 实体抽取
 │   ├── rag/                  # BM25 + Qdrant + RRF + BGE-Reranker 混合检索
